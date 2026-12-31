@@ -193,6 +193,9 @@ class KnowledgeSearchTool(BaseTool):
                 header_parts.append(title)
             if result_author:
                 header_parts.append(f"by {result_author}")
+            sent_at = meta.get("timestamp", "")
+            if sent_at:
+                header_parts.append(f"date: {sent_at}")
             if url:
                 header_parts.append(f"({url})")
 
