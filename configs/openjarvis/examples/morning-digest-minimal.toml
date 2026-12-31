@@ -18,8 +18,8 @@ enabled = ["digest_collect", "text_to_speech"]
 
 [digest]
 enabled = true
-persona = "jarvis"
-honorific = "sir"
+persona = "oracle"
+honorific = "Sir"
 tts_backend = "openai"
 voice_id = "onyx"
 sections = ["messages", "calendar"]

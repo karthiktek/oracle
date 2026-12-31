@@ -213,6 +213,44 @@ describe('shared voice output', () => {
     expect(health).toHaveBeenCalledTimes(2);
     expect(useTtsStore.getState().available).toBe(true);
   });
+
+  it('uses the browser voice when the server TTS backend is unavailable', async () => {
+    const spoken: FakeUtterance[] = [];
+    class FakeUtterance {
+      lang = '';
+      rate = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((event: SpeechSynthesisErrorEvent) => void) | null = null;
+
+      constructor(readonly text: string) {
+        spoken.push(this);
+      }
+    }
+    const browserSpeech = {
+      cancel: vi.fn(),
+      getVoices: () => [{ lang: 'en-GB' } as SpeechSynthesisVoice],
+      speak: vi.fn(),
+    };
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);
+    vi.stubGlobal('window', { speechSynthesis: browserSpeech });
+    health.mockResolvedValue({ available: false });
+
+    await useTtsStore.getState().ensureHealth();
+    expect(useTtsStore.getState().available).toBe(true);
+
+    await useTtsStore.getState().speak('m1', 'Good morning');
+
+    expect(spoken).toHaveLength(1);
+    expect(spoken[0].lang).toBe('en-GB');
+    expect(spoken[0].rate).toBe(0.95);
+    expect(synth).not.toHaveBeenCalled();
+    spoken[0].onstart?.();
+    expect(useTtsStore.getState().state).toBe('speaking');
+    spoken[0].onend?.();
+    expect(useTtsStore.getState().state).toBe('idle');
+  });
 });
 
 describe('autoplay gating', () => {

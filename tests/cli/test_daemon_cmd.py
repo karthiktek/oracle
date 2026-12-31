@@ -58,7 +58,16 @@ class TestDaemonCommands:
     def test_write_and_read_pid(self, tmp_path: Path) -> None:
         """Write a PID, then read it back with a successful liveness probe."""
         pid_file = tmp_path / "server.pid"
+        identity_probe = (
+            patch(
+                "openjarvis.cli.daemon_cmd._windows_process_identity",
+                return_value={"pid": 12345, "create_time": 1.0},
+            )
+            if sys.platform == "win32"
+            else nullcontext()
+        )
         with (
+            identity_probe,
             patch("openjarvis.cli.daemon_cmd._PID_FILE", pid_file),
             patch("openjarvis.cli.daemon_cmd.DEFAULT_CONFIG_DIR", tmp_path),
             patch("openjarvis.cli.daemon_cmd._pid_alive", return_value=True),
@@ -129,7 +138,16 @@ class TestPidLiveness:
         proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
         try:
             pid_file = tmp_path / "server.pid"
+            identity_probe = (
+                patch(
+                    "openjarvis.cli.daemon_cmd._windows_process_identity",
+                    return_value={"pid": proc.pid, "create_time": 1.0},
+                )
+                if sys.platform == "win32"
+                else nullcontext()
+            )
             with (
+                identity_probe,
                 patch("openjarvis.cli.daemon_cmd._PID_FILE", pid_file),
                 patch(
                     "openjarvis.cli.daemon_cmd._STATE_FILE", tmp_path / "server.json"

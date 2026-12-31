@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import {
-  MessageSquare,
+  AudioLines,
+  CalendarDays,
   Plus,
   BarChart3,
   Settings,
@@ -53,7 +54,8 @@ export function Sidebar() {
   };
 
   const navItems = [
-    { path: '/', icon: MessageSquare, label: 'Chat' },
+    { path: '/today', icon: CalendarDays, label: 'Today' },
+    { path: '/', icon: AudioLines, label: 'Jarvis' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
     { path: '/agents', icon: Bot, label: 'Agents' },

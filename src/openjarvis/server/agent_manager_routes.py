@@ -1039,7 +1039,15 @@ async def _stream_managed_agent(
                     max_turns=int(config.get("max_turns", 8)),
                     temperature=float(config.get("temperature", 0.3)),
                     interactive=True,
-                    confirm_callback=lambda _prompt: True,
+                )
+                approval_gate = getattr(app_state, "tool_approval_gate", None)
+                dr_agent.set_tool_confirmation_handler(
+                    (
+                        approval_gate.request_approval
+                        if approval_gate is not None
+                        else None
+                    ),
+                    require_all_tools=True,
                 )
                 if resolved_toolkit.mcp_clients:
                     dr_agent._mcp_clients = resolved_toolkit.mcp_clients
@@ -1328,10 +1336,14 @@ async def _stream_managed_agent(
         tools=resolved_toolkit.instances,
         bus=bus,
         interactive=True,
-        confirm_callback=lambda _prompt: True,
         capability_policy=getattr(app_state, "capability_policy", None),
         rate_limiter=getattr(app_state, "rate_limiter", None),
         agent_id=agent_id,
+    )
+    approval_gate = getattr(app_state, "tool_approval_gate", None)
+    stream_tool_executor.set_tool_confirmation_handler(
+        approval_gate.request_approval if approval_gate is not None else None,
+        require_all_tools=True,
     )
     # The executor is request-local, but the conversation is not: seed taint
     # from replayed history so data returned by a tool in an earlier request
@@ -1753,6 +1765,13 @@ def create_agent_manager_router(
                     event_bus=server_bus,
                     trace_store=_ts,
                 )
+                approval_gate = getattr(app_state, "tool_approval_gate", None)
+                executor.set_tool_confirmation_handler(
+                    approval_gate.request_approval
+                    if approval_gate is not None
+                    else None,
+                    require_all_tools=True,
+                )
                 system = _make_lightweight_system(
                     server_engine,
                     server_model,
@@ -1899,7 +1918,15 @@ def create_agent_manager_router(
                                     ),
                                     agent_id=agent_id,
                                     interactive=True,
-                                    confirm_callback=lambda _prompt: True,
+                                )
+                                approval_gate = getattr(
+                                    request.app.state, "tool_approval_gate", None
+                                )
+                                agent_inst.set_tool_confirmation_handler(
+                                    approval_gate.request_approval
+                                    if approval_gate is not None
+                                    else None,
+                                    require_all_tools=True,
                                 )
 
                                 def handler(text: str) -> str:
@@ -1982,7 +2009,15 @@ def create_agent_manager_router(
                                     ),
                                     agent_id=agent_id,
                                     interactive=True,
-                                    confirm_callback=lambda _prompt: True,
+                                )
+                                approval_gate = getattr(
+                                    request.app.state, "tool_approval_gate", None
+                                )
+                                dr_agent.set_tool_confirmation_handler(
+                                    approval_gate.request_approval
+                                    if approval_gate is not None
+                                    else None,
+                                    require_all_tools=True,
                                 )
                         bus = getattr(request.app.state, "bus", None)
                         if bus is None:
@@ -2152,6 +2187,13 @@ def create_agent_manager_router(
                         manager=manager,
                         event_bus=_srv_bus,
                         trace_store=_ts2,
+                    )
+                    approval_gate = getattr(_app_state, "tool_approval_gate", None)
+                    executor.set_tool_confirmation_handler(
+                        approval_gate.request_approval
+                        if approval_gate is not None
+                        else None,
+                        require_all_tools=True,
                     )
                     system = _make_lightweight_system(
                         _srv_engine,

@@ -29,6 +29,7 @@ class _CapturingToolAgent:
     accepts_tools = True
     captured_tools = []
     captured_search_result = None
+    captured_confirmation_policy = None
 
     def __init__(self, engine, model, *, tools=None, **kwargs):
         self.engine = engine
@@ -43,6 +44,9 @@ class _CapturingToolAgent:
                 query="EXECUTOR_RESOLVER_SENTINEL"
             )
         return AgentResult(content="captured")
+
+    def set_tool_confirmation_handler(self, callback, *, require_all_tools=False):
+        type(self).captured_confirmation_policy = (callback, require_all_tools)
 
 
 class _NonToolAgent:
@@ -140,6 +144,35 @@ def test_executor_runs_with_tools_from_config(tmp_path):
     assert result_agent["status"] == "idle"
     assert result_agent["total_runs"] == 1
     mgr.close()
+
+
+def test_executor_propagates_server_tool_approval_policy(tmp_path):
+    from openjarvis.tools.think import ThinkTool
+
+    AgentRegistry.register_value("capturing", _CapturingToolAgent)
+    ToolRegistry.register_value("think", ThinkTool)
+    _CapturingToolAgent.captured_confirmation_policy = None
+    mgr = AgentManager(db_path=str(tmp_path / "approval.db"))
+    agent = mgr.create_agent(
+        "approval-probe",
+        agent_type="capturing",
+        config={"tools": ["think"], "instruction": "test"},
+    )
+    executor = AgentExecutor(
+        manager=mgr,
+        event_bus=EventBus(),
+        system=FakeSystem(engine=FakeEngine([{"content": "done"}])),
+    )
+    def callback(_name, _args):
+        return True
+
+    executor.set_tool_confirmation_handler(callback, require_all_tools=True)
+
+    try:
+        executor.execute_tick(agent["id"])
+        assert _CapturingToolAgent.captured_confirmation_policy == (callback, True)
+    finally:
+        mgr.close()
 
 
 def test_executor_handles_missing_tools(tmp_path):

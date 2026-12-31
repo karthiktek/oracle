@@ -133,7 +133,11 @@ cd OpenJarvis
 ```
 
 This launches the backend API server and a React frontend at [http://localhost:5173](http://localhost:5173).
-You get a ChatGPT-like interface with streaming responses, tool use, energy monitoring, and a telemetry dashboard — all running locally on your hardware.
+The home screen is a voice-first assistant console with push-to-talk input; text chat remains available as a fallback. Enable spoken replies to hear responses through the configured TTS backend or, when unavailable, your browser's speech voice (preferring British English when available).
+
+Use the **Today** desk to capture tasks from the Jarvis conversation. Say or type an explicit request such as “Remind me to call Sam tomorrow at 3pm” or “Add pick up groceries to my tasks.” Jarvis confirms saved items and asks when if a reminder has no date. Dates and items are stored locally in this browser; calendar sync and timed notifications aren't enabled yet.
+
+The console also includes tool use, energy monitoring, and a telemetry dashboard — all running locally on your hardware.
 
 Web search works with no configuration: queries go to the You.com keyless
 free tier, which is rate limited per IP and needs no signup. To raise those

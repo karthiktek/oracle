@@ -127,14 +127,9 @@ class QueryOrchestrator:
         """Run through an agent."""
         from openjarvis.agents._stubs import AgentContext
         from openjarvis.core.events import EventType
-        from openjarvis.core.registry import AgentRegistry
+        from openjarvis.agents.runtime_factory import AgentRuntimeFactory
 
         s = self._system
-
-        try:
-            agent_cls = AgentRegistry.get(agent_name)
-        except KeyError:
-            return {"content": f"Unknown agent: {agent_name}", "error": True}
 
         agent_tools = s.tools
         if tool_names:
@@ -150,104 +145,36 @@ class QueryOrchestrator:
             for msg in messages[:-1]:
                 ctx.conversation.add(msg)
 
-        agent_kwargs: Dict[str, Any] = {
-            "bus": s.bus,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if getattr(agent_cls, "accepts_tools", False):
-            agent_kwargs["tools"] = agent_tools
-            agent_kwargs["max_turns"] = s.config.agent.max_turns
-            agent_kwargs["agent_id"] = agent_name
-            if s.capability_policy is not None:
-                agent_kwargs["capability_policy"] = s.capability_policy
-            if getattr(s, "rate_limiter", None) is not None:
-                agent_kwargs["rate_limiter"] = s.rate_limiter
-            examples = getattr(s, "_skill_few_shot_examples", None)
-            if examples:
-                agent_kwargs["skill_few_shot_examples"] = examples
-        from openjarvis.security.runtime import agent_security_kwargs
-
-        agent_kwargs.update(
-            agent_security_kwargs(
-                agent_cls,
-                capability_policy=s.capability_policy,
-                rate_limiter=getattr(s, "rate_limiter", None),
-                agent_id=agent_name,
-            )
-        )
         if system_prompt is None:
             _cfg_prompt = getattr(s.config.agent, "system_prompt", "") or ""
             if _cfg_prompt.strip():
                 system_prompt = _cfg_prompt
-        if system_prompt is not None:
-            agent_kwargs["system_prompt"] = system_prompt
-        if operator_id is not None:
-            agent_kwargs["operator_id"] = operator_id
-            agent_kwargs["session_store"] = s.session_store
-            agent_kwargs["memory_backend"] = s.memory_backend
 
-        if agent_name == "morning_digest" and hasattr(s.config, "digest"):
-            dc = s.config.digest
-            section_sources = {}
-            for sec in dc.sections:
-                sc = getattr(dc, sec, None)
-                if sc and hasattr(sc, "sources"):
-                    section_sources[sec] = sc.sources
-            agent_kwargs.update(
-                {
-                    "persona": dc.persona,
-                    "sections": dc.sections,
-                    "section_sources": section_sources,
-                    "timezone": dc.timezone,
-                    "voice_id": dc.voice_id,
-                    "voice_speed": dc.voice_speed,
-                    "tts_backend": dc.tts_backend,
-                    "honorific": dc.honorific,
-                }
-            )
-            from openjarvis.tools.digest_collect import DigestCollectTool
-            from openjarvis.tools.text_to_speech import TextToSpeechTool
-
-            digest_tools = [DigestCollectTool(), TextToSpeechTool()]
-            existing = agent_kwargs.get("tools", [])
-            agent_kwargs["tools"] = digest_tools + list(existing)
-
-        # Wire the SystemPromptBuilder so SOUL.md / MEMORY.md / USER.md reach the
-        # model on channel turns too, like cli/serve.py and sdk.py. Skipped when
-        # the caller passed its own system_prompt, which the builder would
-        # replace; agents whose __init__ lacks the kwarg opt out.
-        import inspect
-
-        if (
-            system_prompt is None
-            and "prompt_builder" in inspect.signature(agent_cls.__init__).parameters
-        ):
-            from openjarvis.prompt.builder import SystemPromptBuilder
-
-            agent_kwargs["prompt_builder"] = SystemPromptBuilder(
-                agent_template=s.config.agent.default_system_prompt or "",
-                memory_files_config=s.config.memory_files,
-                system_prompt_config=s.config.system_prompt,
-            )
-
-        try:
-            ag = agent_cls(s.engine, s.model, **agent_kwargs)
-        except TypeError:
-            try:
-                ag = agent_cls(s.engine, s.model)
-            except TypeError:
-                ag = agent_cls()
-
-        from openjarvis.security.runtime import wire_agent_security
-
-        wire_agent_security(
-            ag,
+        factory = AgentRuntimeFactory(
+            s.config,
+            s.engine,
+            s.model,
             bus=s.bus,
+            tools=agent_tools,
             capability_policy=s.capability_policy,
             rate_limiter=getattr(s, "rate_limiter", None),
-            agent_id=agent_name,
+            session_store=s.session_store,
+            memory_backend=s.memory_backend,
+            skill_few_shot_examples=getattr(
+                s, "_skill_few_shot_examples", None
+            ),
         )
+        try:
+            ag = factory.create(
+                agent_name,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                tools=agent_tools,
+                system_prompt=system_prompt,
+                operator_id=operator_id,
+            )
+        except KeyError:
+            return {"content": f"Unknown agent: {agent_name}", "error": True}
 
         telemetry_events: List[Dict[str, Any]] = []
 

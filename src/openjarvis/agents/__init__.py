@@ -10,6 +10,7 @@ from openjarvis.agents._stubs import (
     BaseAgent,
     ToolUsingAgent,
 )
+from openjarvis.agents.runtime_factory import AgentRuntimeFactory
 
 logger = logging.getLogger(__name__)
 
@@ -101,4 +102,10 @@ try:
 except Exception as exc:
     logger.debug("Registry alias 'react' creation skipped: %s", exc)
 
-__all__ = ["AgentContext", "AgentResult", "BaseAgent", "ToolUsingAgent"]
+__all__ = [
+    "AgentContext",
+    "AgentResult",
+    "AgentRuntimeFactory",
+    "BaseAgent",
+    "ToolUsingAgent",
+]

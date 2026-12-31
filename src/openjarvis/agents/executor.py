@@ -6,7 +6,7 @@ import json
 import logging
 import threading
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Callable
 
 from openjarvis.agents._stubs import AgentResult
 from openjarvis.agents.errors import (
@@ -127,10 +127,24 @@ class AgentExecutor:
         self._bus = event_bus
         self._trace_store = trace_store
         self._toolkit_local = threading.local()
+        self._tool_confirmation_callback: (
+            Callable[[str, dict[str, Any]], bool] | None
+        ) = None
+        self._require_all_tool_approvals = False
 
     def set_system(self, system: Any) -> None:
         """Deferred system injection — called after JarvisSystem is constructed."""
         self._system = system
+
+    def set_tool_confirmation_handler(
+        self,
+        callback: Callable[[str, dict[str, Any]], bool] | None,
+        *,
+        require_all_tools: bool = False,
+    ) -> None:
+        """Require tool approval in agents created for managed ticks."""
+        self._tool_confirmation_callback = callback
+        self._require_all_tool_approvals = require_all_tools
 
     def _set_activity(self, agent_id: str, activity: str) -> None:
         """Update the agent's current_activity for progress visibility."""
@@ -625,6 +639,21 @@ class AgentExecutor:
             rate_limiter=getattr(self._system, "rate_limiter", None),
             agent_id=agent["id"],
         )
+
+        if self._require_all_tool_approvals and tool_instances:
+            configure_confirmation = getattr(
+                agent_instance, "set_tool_confirmation_handler", None
+            )
+            if not callable(configure_confirmation):
+                resolved_toolkit.close()
+                raise FatalError(
+                    f"Agent type '{execution_agent_cls.__name__}' cannot enforce "
+                    "the server's tool approval policy"
+                )
+            configure_confirmation(
+                self._tool_confirmation_callback,
+                require_all_tools=True,
+            )
 
         logger.info(
             "Agent %s: tool wiring — %d tools resolved (%s), agent class %s",

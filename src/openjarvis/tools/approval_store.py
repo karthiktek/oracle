@@ -193,11 +193,14 @@ class ApprovalStore:
         permission_key: str,
         tier: str,
         ttl_hours: int = 24,
+        ttl_seconds: Optional[int] = None,
     ) -> PendingAction:
         """Create and persist a new pending action."""
+        if ttl_seconds is not None and ttl_seconds <= 0:
+            raise ValueError("ttl_seconds must be positive")
         now = datetime.now(timezone.utc)
         action = PendingAction(
-            id=uuid.uuid4().hex[:12],
+            id=uuid.uuid4().hex,
             action_type=action_type,
             description=description,
             payload=payload,
@@ -205,7 +208,11 @@ class ApprovalStore:
             tier=tier,
             status=STATUS_PENDING,
             created_at=now.isoformat(),
-            expires_at=(now + timedelta(hours=ttl_hours)).isoformat(),
+            expires_at=(
+                now + timedelta(seconds=ttl_seconds)
+                if ttl_seconds is not None
+                else now + timedelta(hours=ttl_hours)
+            ).isoformat(),
         )
         self._conn.execute(
             """
@@ -230,6 +237,23 @@ class ApprovalStore:
         )
         self._conn.commit()
         return action
+
+    def decide_pending_action(self, action_id: str, status: str) -> bool:
+        """Transition a pending action once; approvals must beat its expiry."""
+        if status not in {STATUS_APPROVED, STATUS_DENIED, STATUS_EXPIRED}:
+            raise ValueError(f"Invalid pending-action decision: {status}")
+        now = datetime.now(timezone.utc).isoformat()
+        expiry_condition = "" if status == STATUS_EXPIRED else " AND expires_at > ?"
+        params = (status, now, action_id, STATUS_PENDING)
+        if status != STATUS_EXPIRED:
+            params += (now,)
+        cur = self._conn.execute(
+            "UPDATE pending_actions SET status = ?, decision_at = ? "
+            f"WHERE id = ? AND status = ?{expiry_condition}",
+            params,
+        )
+        self._conn.commit()
+        return cur.rowcount == 1
 
     def get_action(self, action_id: str) -> Optional[PendingAction]:
         row = self._conn.execute(
@@ -257,8 +281,9 @@ class ApprovalStore:
         rows = self._conn.execute(
             "SELECT id, action_type, description, payload, permission_key, "
             "tier, status, created_at, expires_at, notification_sent, decision_at "
-            "FROM pending_actions WHERE status = ? ORDER BY created_at",
-            (STATUS_APPROVED,),
+            "FROM pending_actions WHERE status = ? AND action_type != ? "
+            "ORDER BY created_at",
+            (STATUS_APPROVED, "tool_confirmation"),
         ).fetchall()
         return [PendingAction.from_row(r) for r in rows]
 

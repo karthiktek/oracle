@@ -300,6 +300,9 @@ class TestAgentManagerRoutes:
             def __init__(self, **kwargs):
                 pass
 
+            def set_tool_confirmation_handler(self, callback, **kwargs):
+                pass
+
             def set_system(self, system):
                 captured.append(system)
 

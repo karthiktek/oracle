@@ -485,8 +485,8 @@ def init(
 enabled = true
 schedule = "0 7 * * *"
 timezone = "America/Los_Angeles"
-persona = "jarvis"
-honorific = "sir"
+persona = "oracle"
+honorific = "Sir"
 tts_backend = "cartesia"
 voice_id = "c8f7835e-28a3-4f0c-80d7-c1302ac62aae"
 voice_speed = 1.2
@@ -520,7 +520,10 @@ sources = ["hackernews", "news_rss"]
     soul_path = DEFAULT_CONFIG_DIR / "SOUL.md"
     if not soul_path.exists():
         soul_path.write_text(
-            "# Agent Persona\n\nYou are Jarvis, a helpful personal AI assistant.\n",
+            "# Agent Persona\n\n"
+            "You are Oracle, the user's personal local AI assistant.\n"
+            "Be calm, concise, loyal, and attentive. Prefer direct useful answers "
+            "over long explanations. Address the user as \"Sir\" naturally.\n",
             encoding="utf-8",
         )
 
@@ -530,7 +533,12 @@ sources = ["hackernews", "news_rss"]
 
     user_path = DEFAULT_CONFIG_DIR / "USER.md"
     if not user_path.exists():
-        user_path.write_text("# User Profile\n\n", encoding="utf-8")
+        user_path.write_text(
+            "# User Profile\n\n"
+            "Preferred address: Sir\n"
+            "Preferred communication style: Calm and concise\n",
+            encoding="utf-8",
+        )
 
     skills_dir = DEFAULT_CONFIG_DIR / "skills"
     skills_dir.mkdir(exist_ok=True)

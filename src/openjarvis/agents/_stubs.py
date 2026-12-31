@@ -11,7 +11,7 @@ from __future__ import annotations
 import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from openjarvis.core.config import load_config
 from openjarvis.core.events import EventBus, EventType
@@ -479,6 +479,18 @@ class ToolUsingAgent(BaseAgent):
                 self._loop_guard = LoopGuard(loop_guard_config, bus=bus)
         except ImportError:
             pass
+
+    def set_tool_confirmation_handler(
+        self,
+        callback: Optional[Callable[[str, Dict[str, Any]], bool]],
+        *,
+        require_all_tools: bool = False,
+    ) -> None:
+        """Configure confirmation policy for this agent's tool executor."""
+        self._executor.set_tool_confirmation_handler(
+            callback,
+            require_all_tools=require_all_tools,
+        )
 
     def _emit_turn_start(self, input: str) -> None:
         # A ToolUsingAgent instance may serve many unrelated requests. Start

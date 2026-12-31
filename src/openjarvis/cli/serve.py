@@ -397,6 +397,7 @@ def serve(
 
     # Resolve agent
     agent = None
+    tool_approval_gate = None
     agent_key = agent_name or config.server.agent
     # Tool instances resolved for the primary agent are reused below to build
     # the scheduler's ToolExecutor — avoiding a second full SystemBuilder.build()
@@ -479,6 +480,19 @@ def serve(
                     )
 
                 agent = agent_cls(engine, model_name, **agent_kwargs)
+                configure_confirmation = getattr(
+                    agent, "set_tool_confirmation_handler", None
+                )
+                if callable(configure_confirmation) and resolved_tools:
+                    from openjarvis.server.tool_approval_gate import (
+                        ToolApprovalGate,
+                    )
+
+                    tool_approval_gate = ToolApprovalGate()
+                    configure_confirmation(
+                        tool_approval_gate.request_approval,
+                        require_all_tools=True,
+                    )
                 from openjarvis.security.runtime import wire_agent_security
 
                 wire_agent_security(
@@ -614,6 +628,11 @@ def serve(
         except Exception as exc:
             logger.debug("Agent manager init failed: %s", exc)
 
+    if agent_manager is not None and tool_approval_gate is None:
+        from openjarvis.server.tool_approval_gate import ToolApprovalGate
+
+        tool_approval_gate = ToolApprovalGate()
+
     # Set up agent scheduler for cron/interval agents
     agent_scheduler = None
     if agent_manager is not None:
@@ -635,6 +654,11 @@ def serve(
                 event_bus=bus,
                 trace_store=_trace_store,
             )
+            if tool_approval_gate is not None:
+                executor.set_tool_confirmation_handler(
+                    tool_approval_gate.request_approval,
+                    require_all_tools=True,
+                )
             # Reuse the components already built inline above instead of a
             # second full SystemBuilder.build() — the original double-build
             # re-discovered the engine, re-instrumented it, re-resolved tools,
@@ -792,6 +816,7 @@ def serve(
         speech_backend=speech_backend,
         agent_manager=agent_manager,
         agent_scheduler=agent_scheduler,
+        tool_approval_gate=tool_approval_gate,
         mcp_tools=managed_mcp_tools,
         mcp_clients=mcp_clients,
         capability_policy=sec.capability_policy,

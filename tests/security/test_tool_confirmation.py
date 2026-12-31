@@ -29,6 +29,15 @@ class _SafeTool(BaseTool):
         return ToolResult(tool_name="safe", content="safe result", success=True)
 
 
+class _CountingSafeTool(_SafeTool):
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def execute(self, **params: Any) -> ToolResult:
+        self.calls += 1
+        return super().execute(**params)
+
+
 class _DangerousTool(BaseTool):
     """Tool that REQUIRES confirmation."""
 
@@ -137,3 +146,45 @@ class TestToolConfirmation:
         assert len(received) == 1
         assert "dangerous" in received[0]
         assert "action" in received[0]
+
+    def test_server_policy_can_require_confirmation_for_every_tool(self) -> None:
+        tool = _CountingSafeTool()
+        calls = []
+        executor = ToolExecutor([tool])
+        executor.set_tool_confirmation_handler(
+            lambda name, args: calls.append((name, args)) or False,
+            require_all_tools=True,
+        )
+
+        result = executor.execute(
+            ToolCall(id="1", name="safe", arguments='{"query":"calendar"}')
+        )
+
+        assert result.success is False
+        assert "not approved" in result.content
+        assert calls == [("safe", {"query": "calendar"})]
+        assert tool.calls == 0
+
+    def test_server_policy_runs_tool_only_after_approval(self) -> None:
+        tool = _CountingSafeTool()
+        executor = ToolExecutor([tool])
+        executor.set_tool_confirmation_handler(
+            lambda _name, _args: True,
+            require_all_tools=True,
+        )
+
+        result = executor.execute(ToolCall(id="1", name="safe", arguments="{}"))
+
+        assert result.success is True
+        assert tool.calls == 1
+
+    def test_server_policy_fails_closed_without_approval_gate(self) -> None:
+        tool = _CountingSafeTool()
+        executor = ToolExecutor([tool], interactive=True)
+        executor.set_tool_confirmation_handler(None, require_all_tools=True)
+
+        result = executor.execute(ToolCall(id="1", name="safe", arguments="{}"))
+
+        assert result.success is False
+        assert "no confirmation callback" in result.content
+        assert tool.calls == 0

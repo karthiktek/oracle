@@ -57,10 +57,12 @@ async def list_pending_approvals() -> Dict[str, Any]:
 @router.post("/v1/approvals/{action_id}/approve")
 async def approve_action(action_id: str) -> Dict[str, Any]:
     store = _get_store()
+    store.expire_stale()
     action = store.get_action(action_id)
     if action is None:
         raise HTTPException(status_code=404, detail="Action not found")
-    store.update_status(action_id, STATUS_APPROVED)
+    if not store.decide_pending_action(action_id, STATUS_APPROVED):
+        raise HTTPException(status_code=409, detail="Action is no longer pending")
     logger.info("Action %s approved via UI", action_id)
     return {"status": "approved", "id": action_id}
 
@@ -68,10 +70,12 @@ async def approve_action(action_id: str) -> Dict[str, Any]:
 @router.post("/v1/approvals/{action_id}/deny")
 async def deny_action(action_id: str) -> Dict[str, Any]:
     store = _get_store()
+    store.expire_stale()
     action = store.get_action(action_id)
     if action is None:
         raise HTTPException(status_code=404, detail="Action not found")
-    store.update_status(action_id, STATUS_DENIED)
+    if not store.decide_pending_action(action_id, STATUS_DENIED):
+        raise HTTPException(status_code=409, detail="Action is no longer pending")
     logger.info("Action %s denied via UI", action_id)
     return {"status": "denied", "id": action_id}
 

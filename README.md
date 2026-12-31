@@ -65,10 +65,14 @@ jarvis gui                      # start the graphical browser interface
 jarvis init --preset <name> --force  # replace config with a starter preset
 ```
 
-`jarvis gui` starts the local API server and frontend, then opens the graphical
-chat interface in your default browser. It requires Node.js 22+ and is
-available from a source checkout; packaged desktop installers are available
-from the [latest release](https://github.com/open-jarvis/OpenJarvis/releases/latest).
+`jarvis gui` starts the local API server and frontend, then opens the voice-first
+assistant console in your default browser. Enable spoken replies to hear responses
+through the configured TTS backend or, when unavailable, your browser's speech
+voice (preferring British English when available). Use the Today desk to capture
+explicit tasks by voice or text; chat remains available as a fallback.
+It requires Node.js 22+ and is available from a source checkout; packaged
+desktop installers are available from the
+[latest release](https://github.com/open-jarvis/OpenJarvis/releases/latest).
 
 > Prefix `jarvis ...` with `uv run`, or `source .venv/bin/activate` first.
 

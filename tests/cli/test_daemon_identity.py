@@ -247,15 +247,77 @@ def test_child_promotion_preserves_the_child_identity(linux_process):
     assert daemon_cmd._read_pid_identity()["pid"] == 9876
 
 
-@pytest.mark.parametrize("platform", ["darwin", "win32"])
-def test_non_linux_legacy_liveness_is_unchanged(linux_process, monkeypatch, platform):
+def test_macos_legacy_liveness_is_unchanged(linux_process, monkeypatch):
     # The mocked lock must still use this test host's filesystem locking API.
-    monkeypatch.setattr(daemon_cmd.sys, "platform", platform)
+    monkeypatch.setattr(daemon_cmd.sys, "platform", "darwin")
     linux_process["readable"] = False
     daemon_cmd._write_pid(4321, "127.0.0.1", 8899)
 
     assert daemon_cmd._read_pid() == 4321
     assert daemon_cmd._read_pid_identity() == {}
+
+
+def test_windows_stop_does_not_signal_reused_pid(linux_process, monkeypatch, tmp_path):
+    import psutil
+
+    monkeypatch.setattr(daemon_cmd, "_PID_FILE", tmp_path / "server.pid")
+    monkeypatch.setattr(daemon_cmd, "_STATE_FILE", tmp_path / "server.json")
+    monkeypatch.setattr(daemon_cmd, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(daemon_cmd.sys, "platform", "win32")
+    monkeypatch.setattr(daemon_cmd, "_pid_alive", lambda pid: True)
+    process = Mock()
+    process.create_time.return_value = 20000.0
+    process.cmdline.return_value = [
+        r"C:\Program Files\WindowsApps\ms-teams.exe",
+        "--processStart",
+    ]
+    monkeypatch.setattr(psutil, "Process", lambda pid: process)
+    terminate = Mock()
+    monkeypatch.setattr(daemon_cmd, "terminate_process", terminate)
+    monkeypatch.setattr("openjarvis.cli.gui_cmd.stop_frontend", lambda: None)
+    daemon_cmd._PID_FILE.write_text("4321")
+    daemon_cmd._PID_FILE.with_suffix(".identity.json").write_text(
+        json.dumps({"pid": 4321, "create_time": 10000.0})
+    )
+
+    result = CliRunner().invoke(daemon_cmd.stop)
+
+    assert result.exit_code == 1
+    assert "No running server" in result.output
+    terminate.assert_not_called()
+    assert not daemon_cmd._PID_FILE.exists()
+
+
+def test_windows_server_identity_rejects_a_recycled_pid(
+    linux_process, monkeypatch, tmp_path
+):
+    import psutil
+
+    monkeypatch.setattr(daemon_cmd, "_PID_FILE", tmp_path / "server.pid")
+    monkeypatch.setattr(daemon_cmd, "_STATE_FILE", tmp_path / "server.json")
+    monkeypatch.setattr(daemon_cmd, "DEFAULT_CONFIG_DIR", tmp_path)
+    monkeypatch.setattr(daemon_cmd.sys, "platform", "win32")
+    monkeypatch.setattr(daemon_cmd, "_pid_alive", lambda pid: True)
+    process = Mock()
+    process.create_time.return_value = 20000.0
+    process.cmdline.return_value = [
+        r"C:\OpenJarvis\.venv\Scripts\python.exe",
+        "-m",
+        "openjarvis.cli",
+        "serve",
+    ]
+    monkeypatch.setattr(psutil, "Process", lambda pid: process)
+
+    daemon_cmd._write_pid(4321, "127.0.0.1", 8899)
+    identity_path = daemon_cmd._PID_FILE.with_suffix(".identity.json")
+    assert json.loads(identity_path.read_text()) == {
+        "pid": 4321,
+        "create_time": 20000.0,
+    }
+
+    process.create_time.return_value = 20001.0
+    assert daemon_cmd._read_pid() is None
+    assert not daemon_cmd._PID_FILE.exists()
 
 
 @pytest.mark.parametrize(

@@ -71,9 +71,18 @@ def detect_cloud_keys() -> Optional[CloudProvider]:
 # Initial config writer
 # ---------------------------------------------------------------------------
 
-_DEFAULT_SOUL = "# Agent Persona\n\nYou are Jarvis, a helpful personal AI assistant.\n"
+_DEFAULT_SOUL = (
+    "# Agent Persona\n\n"
+    "You are Oracle, the user's personal local AI assistant.\n"
+    "Be calm, concise, loyal, and attentive. Prefer direct useful answers "
+    "over long explanations. Address the user as \"Sir\" naturally.\n"
+)
 _DEFAULT_MEMORY = "# Agent Memory\n\n"
-_DEFAULT_USER = "# User Profile\n\n"
+_DEFAULT_USER = (
+    "# User Profile\n\n"
+    "Preferred address: Sir\n"
+    "Preferred communication style: Calm and concise\n"
+)
 
 
 def _toml_quote(value: str) -> str:

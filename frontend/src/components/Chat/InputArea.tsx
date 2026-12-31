@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
-import { Send, Square, Paperclip, Search } from 'lucide-react';
+import { LoaderCircle, Mic, Search, Send, Square } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useAppStore, generateId } from '../../lib/store';
 import { streamChat, streamResearch } from '../../lib/sse';
@@ -13,6 +14,8 @@ import {
 } from '../../lib/chat-telemetry';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
+import { createTodayTask, formatTaskSchedule, parseTaskCommand } from '../../lib/today';
+import { useTtsStore } from '../../lib/tts';
 import type {
   ChatMessage,
   MessageTelemetry,
@@ -80,17 +83,26 @@ function useResearchCorpusSync(enabled: boolean): {
   return state;
 }
 
-export function InputArea() {
+interface InputAreaProps {
+  mode?: 'chat' | 'voice';
+}
+
+export function InputArea({ mode = 'chat' }: InputAreaProps) {
   const [input, setInput] = useState('');
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const navigate = useNavigate();
 
   const activeId = useAppStore((s) => s.activeId);
   const selectedModel = useAppStore((s) => s.selectedModel);
+  const serverModel = useAppStore((s) => s.serverInfo?.model);
+  const activeModel = selectedModel || serverModel || '';
   const streamState = useAppStore((s) => s.streamState);
   const messages = useAppStore((s) => s.messages);
   const speechEnabled = useAppStore((s) => s.settings.speechEnabled);
+  const voiceOutputEnabled = useAppStore((s) => s.settings.voiceOutputEnabled);
+  const voiceAutoplay = useAppStore((s) => s.settings.voiceAutoplay);
   const maxTokens = useAppStore((s) => s.settings.maxTokens);
   const temperature = useAppStore((s) => s.settings.temperature);
   const createConversation = useAppStore((s) => s.createConversation);
@@ -98,6 +110,7 @@ export function InputArea() {
   const updateLastAssistant = useAppStore((s) => s.updateLastAssistant);
   const setStreamState = useAppStore((s) => s.setStreamState);
   const resetStream = useAppStore((s) => s.resetStream);
+  const updateSettings = useAppStore((s) => s.updateSettings);
   const modelLoading = useAppStore((s) => s.modelLoading);
   const deepResearch = useAppStore((s) => s.deepResearch);
   const setDeepResearch = useAppStore((s) => s.setDeepResearch);
@@ -114,9 +127,9 @@ export function InputArea() {
 
   // Abort in-flight stream when the user switches models mid-generation.
   // This prevents errors from trying to continue a stream with a stale model.
-  const prevModelRef = useRef(selectedModel);
+  const prevModelRef = useRef(activeModel);
   useEffect(() => {
-    if (prevModelRef.current !== selectedModel && streamState.isStreaming) {
+    if (prevModelRef.current !== activeModel && streamState.isStreaming) {
       abortRef.current?.abort();
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -125,8 +138,8 @@ export function InputArea() {
       resetStream();
       abortRef.current = null;
     }
-    prevModelRef.current = selectedModel;
-  }, [selectedModel, streamState.isStreaming, resetStream]);
+    prevModelRef.current = activeModel;
+  }, [activeModel, streamState.isStreaming, resetStream]);
 
   const micDisabled = !speechEnabled || !speechAvailable || streamState.isStreaming;
   const micReason: 'not-enabled' | 'no-backend' | 'streaming' | undefined =
@@ -140,21 +153,6 @@ export function InputArea() {
       toast.error(speechError, { duration: 8000 });
     }
   }, [speechError]);
-
-  const handleMicClick = useCallback(async () => {
-    if (speechState === 'recording') {
-      try {
-        const text = await stopRecording();
-        if (text) {
-          setInput((prev) => (prev ? prev + ' ' + text : text));
-        }
-      } catch {
-        // Error is captured in useSpeech
-      }
-    } else {
-      await startRecording();
-    }
-  }, [speechState, startRecording, stopRecording]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -172,10 +170,50 @@ export function InputArea() {
     resetStream();
   }, [resetStream]);
 
-  const sendMessage = useCallback(async () => {
-    const content = input.trim();
+  const sendMessage = useCallback(async (transcript?: string) => {
+    const content = (transcript ?? input).trim();
     if (!content || streamState.isStreaming) return;
-    if (!selectedModel) {
+    const taskCommand = parseTaskCommand(content);
+    if (taskCommand.kind !== 'not-task') {
+      let reply: string;
+      if (taskCommand.kind === 'clarification') {
+        reply = taskCommand.response;
+      } else {
+        let task;
+        try {
+          task = createTodayTask(taskCommand.task);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : 'Could not save this Today desk item.');
+          return;
+        }
+        const schedule = formatTaskSchedule(task);
+        reply = task.dueDate
+          ? `Noted. I added “${task.title}” to your Today desk for ${schedule}.`
+          : `Noted. I added “${task.title}” to your Today desk.`;
+      }
+
+      setInput('');
+      const convId = activeId ?? createConversation(activeModel || undefined);
+      addMessage(convId, {
+        id: generateId(),
+        role: 'user',
+        content,
+        timestamp: Date.now(),
+      });
+      const replyId = generateId();
+      addMessage(convId, {
+        id: replyId,
+        role: 'assistant',
+        content: reply,
+        timestamp: Date.now(),
+      });
+      if (voiceOutputEnabled && voiceAutoplay) {
+        void useTtsStore.getState().speak(replyId, reply);
+      }
+      return;
+    }
+
+    if (!activeModel) {
       toast.error('Pick a model first (⌘K)');
       return;
     }
@@ -184,7 +222,7 @@ export function InputArea() {
 
     let convId = activeId;
     if (!convId) {
-      convId = createConversation(selectedModel);
+      convId = createConversation(activeModel);
     }
 
     const userMsg: ChatMessage = {
@@ -248,14 +286,14 @@ export function InputArea() {
       category: 'chat',
       message: deepResearch
         ? `Research: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}"`
-        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" → ${selectedModel}`,
+        : `Request: "${content.slice(0, 80)}${content.length > 80 ? '...' : ''}" → ${activeModel}`,
     });
 
     try {
       if (deepResearch) {
         for await (const ev of streamResearch(
           content,
-          selectedModel,
+          activeModel,
           controller.signal,
         )) {
           if (ev.type === 'search_call') {
@@ -378,7 +416,7 @@ export function InputArea() {
         }
       } else {
       for await (const sseEvent of streamChat(
-        { model: selectedModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
+        { model: activeModel, messages: apiMessages, stream: true, temperature, max_tokens: maxTokens },
         controller.signal,
       )) {
         const eventName = sseEvent.event;
@@ -389,7 +427,7 @@ export function InputArea() {
           setStreamState({ phase: 'Generating...' });
           useAppStore.getState().addLogEntry({
             timestamp: Date.now(), level: 'info', category: 'chat',
-            message: `Generating with ${selectedModel}...`,
+            message: `Generating with ${activeModel}...`,
           });
         } else if (eventName === 'tool_call_start') {
           try {
@@ -478,16 +516,16 @@ export function InputArea() {
       }
       const totalMs = Date.now() - startTime;
       const appState = useAppStore.getState();
-      const selectedOwner = appState.models.find((m) => m.id === selectedModel)?.owned_by;
+      const selectedOwner = appState.models.find((m) => m.id === activeModel)?.owned_by;
       const engineLabel = resolveChatEngine({
         routedEngine,
         serverEngine: appState.serverInfo?.engine,
-        selectedModel,
+        selectedModel: activeModel,
         selectedOwner,
       });
       const telemetry: MessageTelemetry = {
         engine: engineLabel,
-        model_id: selectedModel,
+        model_id: activeModel,
         total_ms: totalMs,
         ttft_ms: ttftMs,
         tokens_per_sec: usage?.completion_tokens
@@ -534,7 +572,7 @@ export function InputArea() {
   }, [
     input,
     activeId,
-    selectedModel,
+    activeModel,
     streamState.isStreaming,
     createConversation,
     addMessage,
@@ -544,7 +582,27 @@ export function InputArea() {
     deepResearch,
     temperature,
     maxTokens,
+    voiceOutputEnabled,
+    voiceAutoplay,
   ]);
+
+  const handleMicClick = useCallback(async () => {
+    if (speechState === 'recording') {
+      try {
+        const text = await stopRecording();
+        if (!text.trim()) return;
+        if (mode === 'voice') {
+          await sendMessage(text);
+        } else {
+          setInput((prev) => (prev ? prev + ' ' + text : text));
+        }
+      } catch {
+        // Error is captured in useSpeech.
+      }
+    } else {
+      await startRecording();
+    }
+  }, [mode, sendMessage, speechState, startRecording, stopRecording]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -552,6 +610,101 @@ export function InputArea() {
       sendMessage();
     }
   };
+
+  if (mode === 'voice') {
+    const voiceUnavailable = !speechEnabled || !speechAvailable;
+    const voiceBusy = speechState === 'transcribing' || streamState.isStreaming;
+
+    return (
+      <div className="flex flex-col items-center gap-3">
+        {!speechEnabled ? (
+          <button
+            type="button"
+            onClick={() => updateSettings({ speechEnabled: true })}
+            className="rounded-full px-5 py-2.5 text-sm font-medium cursor-pointer"
+            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
+          >
+            Enable microphone input
+          </button>
+        ) : !speechAvailable ? (
+          <button
+            type="button"
+            onClick={() => navigate('/settings')}
+            className="rounded-full px-5 py-2.5 text-sm cursor-pointer"
+            style={{
+              color: 'var(--color-text-secondary)',
+              background: 'var(--color-bg-secondary)',
+              border: '1px solid var(--color-border)',
+            }}
+          >
+            Speech service unavailable · Open Settings
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleMicClick}
+            disabled={voiceBusy}
+            aria-label={
+              speechState === 'recording'
+                ? 'Stop recording and send'
+                : speechState === 'transcribing'
+                  ? 'Transcribing voice input'
+                  : 'Start voice input'
+            }
+            className="flex h-20 w-20 items-center justify-center rounded-full transition-all cursor-pointer disabled:cursor-default disabled:opacity-40"
+            style={{
+              color: 'white',
+              background:
+                speechState === 'recording'
+                  ? 'var(--color-error)'
+                  : 'var(--color-accent)',
+              boxShadow: speechState === 'recording'
+                ? '0 0 30px color-mix(in srgb, var(--color-error) 45%, transparent)'
+                : '0 0 30px var(--color-accent-glow)',
+            }}
+          >
+            {speechState === 'transcribing' ? (
+              <LoaderCircle size={28} className="animate-spin" />
+            ) : speechState === 'recording' ? (
+              <Square size={25} fill="currentColor" />
+            ) : (
+              <Mic size={30} />
+            )}
+          </button>
+        )}
+
+        <p className="text-sm text-center" style={{ color: 'var(--color-text-secondary)' }}>
+          {!activeModel
+            ? 'You can capture tasks here; choose a model for questions'
+            : speechState === 'recording'
+              ? 'Listening · tap to finish and send'
+              : speechState === 'transcribing'
+                ? 'Transcribing your request…'
+                : streamState.isStreaming
+                  ? 'Jarvis is responding…'
+                  : voiceUnavailable
+                    ? 'Voice starts only after you enable it'
+                    : 'Tap the microphone to speak'}
+        </p>
+        {speechEnabled && (!voiceOutputEnabled || voiceAutoplay) && (
+          <button
+            type="button"
+            onClick={() => updateSettings(
+              voiceOutputEnabled
+                ? { voiceOutputEnabled: false, voiceAutoplay: false }
+                : { voiceOutputEnabled: true, voiceAutoplay: true },
+            )}
+            className="text-xs underline cursor-pointer"
+            style={{ color: 'var(--color-text-tertiary)' }}
+          >
+            {voiceOutputEnabled
+              ? 'Turn off spoken replies'
+              : 'Enable spoken replies'}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="px-4 pb-4 pt-2" style={{ maxWidth: 'var(--chat-max-width)', margin: '0 auto', width: '100%' }}>
@@ -600,7 +753,9 @@ export function InputArea() {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder={selectedModel ? 'Message OpenJarvis...' : 'Pick a model first (⌘K)...'}
+          placeholder={activeModel
+            ? 'Ask Jarvis or say “remind me to…”'
+            : 'Say “remind me to…” or choose a model for questions'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"
           style={{ color: 'var(--color-text)', maxHeight: '200px' }}
@@ -624,9 +779,16 @@ export function InputArea() {
               reason={micReason}
             />
             <button
-              onClick={sendMessage}
-              disabled={streamState.isStreaming || !input.trim() || modelLoading || !selectedModel}
-              title={selectedModel ? 'Send message' : 'Pick a model first (⌘K)'}
+              onClick={() => sendMessage()}
+              disabled={
+                streamState.isStreaming
+                || !input.trim()
+                || modelLoading
+                || (!activeModel && parseTaskCommand(input).kind === 'not-task')
+              }
+              title={activeModel || parseTaskCommand(input).kind !== 'not-task'
+                ? 'Send message'
+                : 'Pick a model first (⌘K)'}
               className="p-2 rounded-xl transition-colors shrink-0 cursor-pointer disabled:opacity-30 disabled:cursor-default"
               style={{
                 background: input.trim() ? 'var(--color-accent)' : 'var(--color-bg-tertiary)',

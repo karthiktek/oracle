@@ -172,6 +172,7 @@ def create_app(
     speech_backend=None,
     agent_manager=None,
     agent_scheduler=None,
+    tool_approval_gate=None,
     mcp_tools=None,
     mcp_clients=None,
     capability_policy=None,
@@ -299,6 +300,7 @@ def create_app(
     app.state.speech_backend = speech_backend
     app.state.agent_manager = agent_manager
     app.state.agent_scheduler = agent_scheduler
+    app.state.tool_approval_gate = tool_approval_gate
     # Security primitives for the managed-agent HTTP/SSE routes
     # (agent_manager_routes.py). Previously never passed here at all, so
     # every managed agent reached over the network ran with no RBAC gate,
@@ -473,6 +475,12 @@ def create_app(
                     svc.stop()
                 except Exception:
                     pass
+
+    if tool_approval_gate is not None:
+
+        @app.on_event("shutdown")
+        async def _shutdown_tool_approval_gate() -> None:
+            tool_approval_gate.close()
 
     app.include_router(router)
     app.include_router(dashboard_router)

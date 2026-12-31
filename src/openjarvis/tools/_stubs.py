@@ -207,6 +207,10 @@ class ToolExecutor:
         self._bus = bus
         self._interactive = interactive
         self._confirm_callback = confirm_callback
+        self._tool_confirmation_callback: Optional[
+            Callable[[str, Dict[str, Any]], bool]
+        ] = None
+        self._confirm_all_tools = False
         self._default_timeout = default_timeout
         self._capability_policy = capability_policy
         self._agent_id = agent_id
@@ -232,6 +236,17 @@ class ToolExecutor:
             self._injection_scanner: Any = InjectionScanner()
         except Exception:
             self._injection_scanner = None
+
+    def set_tool_confirmation_handler(
+        self,
+        callback: Optional[Callable[[str, Dict[str, Any]], bool]],
+        *,
+        require_all_tools: bool = False,
+    ) -> None:
+        """Install a fail-closed confirmation handler for tool calls."""
+        self._tool_confirmation_callback = callback
+        self._confirm_all_tools = require_all_tools
+        self._interactive = True
 
     def begin_session(self, content: List[str] | None = None) -> None:
         """Reset taint for one conversation and seed it from its history."""
@@ -397,9 +412,14 @@ class ToolExecutor:
         if isinstance(params, dict):
             params.pop("_taint", None)
 
-        # Confirmation check for sensitive tools
-        if tool.spec.requires_confirmation:
-            if not self._interactive or self._confirm_callback is None:
+        # Server policy may require confirmation for every tool, in addition
+        # to tools that always require it in their specification.
+        needs_confirmation = tool.spec.requires_confirmation or self._confirm_all_tools
+        if needs_confirmation:
+            confirmation_callback = self._tool_confirmation_callback
+            if confirmation_callback is None and not self._confirm_all_tools:
+                confirmation_callback = self._confirm_callback
+            if not self._interactive or confirmation_callback is None:
                 return ToolResult(
                     tool_name=tool_call.name,
                     content=(
@@ -409,11 +429,28 @@ class ToolExecutor:
                     ),
                     success=False,
                 )
-            prompt = f"Allow execution of tool '{tool_call.name}' with args {params}?"
-            if not self._confirm_callback(prompt):
+            try:
+                if self._tool_confirmation_callback is not None:
+                    approved = confirmation_callback(tool_call.name, params)
+                    denial = "was not approved or approval expired."
+                else:
+                    prompt = (
+                        f"Allow execution of tool '{tool_call.name}' "
+                        f"with args {params}?"
+                    )
+                    approved = confirmation_callback(prompt)
+                    denial = "execution denied by user."
+            except Exception as exc:
+                logger.exception("Tool confirmation failed for %s", tool_call.name)
                 return ToolResult(
                     tool_name=tool_call.name,
-                    content=f"Tool '{tool_call.name}' execution denied by user.",
+                    content=f"Tool '{tool_call.name}' confirmation failed: {exc}",
+                    success=False,
+                )
+            if not approved:
+                return ToolResult(
+                    tool_name=tool_call.name,
+                    content=f"Tool '{tool_call.name}' {denial}",
                     success=False,
                 )
 

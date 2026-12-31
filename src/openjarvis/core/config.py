@@ -1749,14 +1749,14 @@ class DigestConfig:
     enabled: bool = False
     schedule: str = "0 6 * * *"
     timezone: str = "America/Los_Angeles"
-    persona: str = "jarvis"
+    persona: str = "oracle"
     sections: List[str] = field(
         default_factory=lambda: ["messages", "calendar", "health", "world"]
     )
     optional_sections: List[str] = field(
         default_factory=lambda: ["github", "financial", "music", "fitness"]
     )
-    honorific: str = "sir"
+    honorific: str = "Sir"
     voice_id: str = ""
     voice_speed: float = 1.0
     tts_backend: str = "cartesia"

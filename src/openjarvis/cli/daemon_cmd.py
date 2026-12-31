@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import secrets
@@ -61,17 +62,25 @@ def _read_pid_identity() -> dict:
         identity = json.loads(_PID_FILE.with_suffix(".identity.json").read_text())
     except (OSError, ValueError):
         return {}
-    if (
-        not isinstance(identity, dict)
-        or type(identity.get("pid")) is not int
-        or identity["pid"] <= 0
-        or type(identity.get("start_ticks")) is not int
-        or identity["start_ticks"] < 0
-        or not isinstance(identity.get("boot_id"), str)
-        or not identity["boot_id"]
-    ):
+    if not isinstance(identity, dict) or type(identity.get("pid")) is not int:
         return {}
-    return identity
+    if identity["pid"] <= 0:
+        return {}
+    if (
+        type(identity.get("start_ticks")) is int
+        and identity["start_ticks"] >= 0
+        and isinstance(identity.get("boot_id"), str)
+        and identity["boot_id"]
+    ):
+        return identity
+    create_time = identity.get("create_time")
+    if (
+        type(create_time) in (int, float)
+        and math.isfinite(create_time)
+        and create_time >= 0
+    ):
+        return identity
+    return {}
 
 
 def _legacy_cli_args(argv: list[str]) -> list[str] | None:
@@ -79,7 +88,7 @@ def _legacy_cli_args(argv: list[str]) -> list[str] | None:
     entry_points = {"jarvis", "jarvis.exe"}
     if not argv:
         return None
-    executable = Path(argv[0]).name
+    executable = argv[0].replace("\\", "/").rsplit("/", 1)[-1]
     if executable in entry_points:
         return argv[1:]
     if not re.fullmatch(
@@ -122,9 +131,24 @@ def _legacy_cli_args(argv: list[str]) -> list[str] | None:
         index += 1
     # The first positional argument is the script. Never look beyond it for
     # -m: those tokens belong to that script, not the Python interpreter.
-    if index < len(argv) and Path(argv[index]).name in entry_points:
+    if (
+        index < len(argv)
+        and argv[index].replace("\\", "/").rsplit("/", 1)[-1] in entry_points
+    ):
         return argv[index + 1 :]
     return None
+
+
+def _is_server_command(argv: list[str]) -> bool:
+    """Return whether process arguments invoke the OpenJarvis serve command."""
+    command = _legacy_cli_args(argv)
+    if command is None:
+        return False
+    while command and command[0] in {"--verbose", "--quiet", "--pick-model"}:
+        command = command[1:]
+    if command and command[0] == "--":
+        command = command[1:]
+    return bool(command) and command[0] == "serve"
 
 
 def _legacy_linux_daemon(pid: int) -> bool | None:
@@ -138,22 +162,41 @@ def _legacy_linux_daemon(pid: int) -> bool | None:
     # Empty option values still occupy an argument; dropping them shifts the
     # execution boundary and can make a script's own -m look like Python's.
     argv = [os.fsdecode(arg) for arg in arguments]
-    command = _legacy_cli_args(argv)
-    if command is None:
-        return False
-    # These are the CLI's global boolean options. Help/version and unknown
-    # options do not launch a server, even when followed by the word serve.
-    while command and command[0] in {"--verbose", "--quiet", "--pick-model"}:
-        command = command[1:]
-    if command and command[0] == "--":
-        command = command[1:]
-    return bool(command) and command[0] == "serve"
+    return _is_server_command(argv)
+
+
+def _windows_process_identity(pid: int) -> dict | None:
+    """Return a stable identity only when *pid* is an OpenJarvis server."""
+    import psutil
+
+    try:
+        process = psutil.Process(pid)
+        create_time = process.create_time()
+        if not _is_server_command(process.cmdline()):
+            return None
+        if process.create_time() != create_time:
+            return None
+    except (psutil.Error, OSError):
+        return None
+    return {"pid": pid, "create_time": create_time}
 
 
 def _registered_pid_alive(pid: int) -> bool:
-    """Reject reused Linux PIDs without comparing mutable wall-clock times."""
+    """Reject unrelated or reused PIDs before treating them as a server."""
     if not _pid_alive(pid):
         return False
+    if sys.platform == "win32":
+        current = _windows_process_identity(pid)
+        if current is None:
+            return False
+        recorded = _read_pid_identity()
+        if recorded.get("pid") == pid:
+            return current == recorded
+        try:
+            secure_write_json(_PID_FILE.with_suffix(".identity.json"), current)
+        except OSError:
+            pass
+        return True
     if sys.platform != "linux":
         return True
     current = _linux_process_identity(pid)
@@ -289,7 +332,13 @@ def _write_pid_unlocked(
     if existing is not None and existing != pid and _registered_pid_alive(existing):
         if not (ready and same_launch and current.get("ready") is False):
             raise RuntimeError(f"Another server is already registered (PID {existing})")
-    identity = _linux_process_identity(pid)
+    identity = (
+        _linux_process_identity(pid)
+        if sys.platform == "linux"
+        else _windows_process_identity(pid)
+        if sys.platform == "win32"
+        else None
+    )
     if identity is not None:
         secure_write_json(_PID_FILE.with_suffix(".identity.json"), identity)
     else:

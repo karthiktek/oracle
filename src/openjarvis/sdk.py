@@ -463,8 +463,6 @@ class Jarvis:
                 f"Available: {', '.join(AgentRegistry.keys())}"
             )
 
-        agent_cls = AgentRegistry.get(agent_name)
-
         # Build tools
         tool_objects: List[Any] = []
         if tools:
@@ -479,76 +477,22 @@ class Jarvis:
                 channel=channel,
             )
 
-        agent_kwargs: Dict[str, Any] = {
-            "bus": self._bus,
-            "temperature": temperature,
-            "max_tokens": max_tokens,
-        }
-        if getattr(agent_cls, "accepts_tools", False):
-            agent_kwargs["tools"] = tool_objects
-            agent_kwargs["max_turns"] = self._config.agent.max_turns
-        from openjarvis.security.runtime import agent_security_kwargs
+        from openjarvis.agents.runtime_factory import AgentRuntimeFactory
 
-        agent_kwargs.update(
-            agent_security_kwargs(
-                agent_cls,
-                capability_policy=self._capability_policy,
-                rate_limiter=self._rate_limiter,
-                agent_id=agent_name,
-            )
-        )
-
-        # Inject DigestConfig for morning_digest agent
-        if agent_name == "morning_digest" and hasattr(self._config, "digest"):
-            dc = self._config.digest
-            section_sources: Dict[str, Any] = {}
-            for s in dc.sections:
-                sc = getattr(dc, s, None)
-                if sc and hasattr(sc, "sources"):
-                    section_sources[s] = sc.sources
-            agent_kwargs.update(
-                {
-                    "persona": dc.persona,
-                    "sections": dc.sections,
-                    "section_sources": section_sources,
-                    "timezone": dc.timezone,
-                    "voice_id": dc.voice_id,
-                    "voice_speed": dc.voice_speed,
-                    "tts_backend": dc.tts_backend,
-                    "honorific": dc.honorific,
-                }
-            )
-            # Ensure digest agent always has its required tools
-            from openjarvis.tools.digest_collect import DigestCollectTool
-            from openjarvis.tools.text_to_speech import TextToSpeechTool
-
-            digest_tools = [DigestCollectTool(), TextToSpeechTool()]
-            existing = agent_kwargs.get("tools", [])
-            agent_kwargs["tools"] = digest_tools + list(existing)
-
-        # Wire the SystemPromptBuilder so SOUL.md / MEMORY.md / USER.md reach
-        # the model — mirrors ``cli/ask.py`` and ``cli/serve.py``. Guarded so
-        # agents whose ``__init__`` doesn't accept the kwarg opt out.
-        import inspect as _inspect
-
-        if "prompt_builder" in _inspect.signature(agent_cls.__init__).parameters:
-            from openjarvis.prompt.builder import SystemPromptBuilder
-
-            agent_kwargs["prompt_builder"] = SystemPromptBuilder(
-                agent_template=self._config.agent.default_system_prompt or "",
-                memory_files_config=self._config.memory_files,
-                system_prompt_config=self._config.system_prompt,
-            )
-
-        agent_obj = agent_cls(self._engine, model_name, **agent_kwargs)
-        from openjarvis.security.runtime import wire_agent_security
-
-        wire_agent_security(
-            agent_obj,
+        factory = AgentRuntimeFactory(
+            self._config,
+            self._engine,
+            model_name,
             bus=self._bus,
+            tools=tool_objects,
             capability_policy=self._capability_policy,
             rate_limiter=self._rate_limiter,
-            agent_id=agent_name,
+        )
+        agent_obj = factory.create(
+            agent_name,
+            temperature=temperature,
+            max_tokens=max_tokens,
+            tools=tool_objects,
         )
         ctx = AgentContext()
 
