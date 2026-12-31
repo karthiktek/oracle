@@ -95,7 +95,7 @@ export function VoiceConsole({ onOpenTextChat }: VoiceConsoleProps) {
         <div className="flex items-center gap-2">
           <AudioLines size={17} style={{ color: 'var(--color-accent)' }} />
           <span className="text-sm font-semibold" style={{ color: 'var(--color-text)' }}>
-            Jarvis
+            Oracle
           </span>
           <span className="text-xs" style={{ color: 'var(--color-text-tertiary)' }}>
             Voice console

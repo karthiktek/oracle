@@ -138,7 +138,7 @@ export function TodayPage() {
             Today desk
           </h1>
           <p className="mt-2 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-            Tell Jarvis “Remind me to call Sam tomorrow” or “Add pick up groceries to my tasks.”
+            Tell Oracle “Remind me to call Sam tomorrow” or “Add pick up groceries to my tasks.”
           </p>
         </header>
 
@@ -155,7 +155,7 @@ export function TodayPage() {
               Your list is clear
             </h2>
             <p className="mt-2 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-              Say a clear request such as “Remind me to call Sam Friday.” Jarvis will save it here and confirm what it heard.
+              Say a clear request such as “Remind me to call Sam Friday.” Oracle will save it here and confirm what it heard.
             </p>
             <button
               type="button"
@@ -163,7 +163,7 @@ export function TodayPage() {
               className="mt-4 inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm cursor-pointer"
               style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
             >
-              Talk to Jarvis <ArrowRight size={15} />
+              Talk to Oracle <ArrowRight size={15} />
             </button>
           </div>
         ) : (
@@ -202,7 +202,7 @@ export function TodayPage() {
             />
             {active.length === 0 && (
               <p className="text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-                You’re all caught up. Tell Jarvis whenever something new comes up.
+                You’re all caught up. Tell Oracle whenever something new comes up.
               </p>
             )}
           </>

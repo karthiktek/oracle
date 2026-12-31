@@ -681,7 +681,7 @@ export function InputArea({ mode = 'chat' }: InputAreaProps) {
               : speechState === 'transcribing'
                 ? 'Transcribing your request…'
                 : streamState.isStreaming
-                  ? 'Jarvis is responding…'
+                  ? 'Oracle is responding…'
                   : voiceUnavailable
                     ? 'Voice starts only after you enable it'
                     : 'Tap the microphone to speak'}
@@ -754,7 +754,7 @@ export function InputArea({ mode = 'chat' }: InputAreaProps) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={activeModel
-            ? 'Ask Jarvis or say “remind me to…”'
+            ? 'Ask Oracle or say “remind me to…”'
             : 'Say “remind me to…” or choose a model for questions'}
           rows={1}
           className="flex-1 bg-transparent outline-none resize-none text-sm leading-relaxed"

@@ -55,7 +55,7 @@ export function Sidebar() {
 
   const navItems = [
     { path: '/today', icon: CalendarDays, label: 'Today' },
-    { path: '/', icon: AudioLines, label: 'Jarvis' },
+    { path: '/', icon: AudioLines, label: 'Oracle' },
     { path: '/dashboard', icon: BarChart3, label: 'Dashboard' },
     { path: '/data-sources', icon: Database, label: 'Data Sources' },
     { path: '/agents', icon: Bot, label: 'Agents' },
