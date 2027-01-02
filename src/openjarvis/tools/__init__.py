@@ -17,6 +17,7 @@ _BUILTIN_TOOL_MODULES = (
     "think",
     "retrieval",
     "llm_tool",
+    "ask_agent",
     "file_read",
     "web_search",
     "weather",

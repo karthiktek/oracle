@@ -266,11 +266,28 @@ def chat(
                                 if isinstance(tcls, type) and issubclass(
                                     tcls, BaseTool
                                 ):
-                                    from openjarvis.tools._paths import file_tool_kwargs
+                                    if tname == "ask_agent":
+                                        tool_instances.append(
+                                            tcls(
+                                                engine=security.engine,
+                                                model=model,
+                                                runtime_options=engine_kwargs,
+                                                bus=bus,
+                                                capability_policy=(
+                                                    security.capability_policy
+                                                ),
+                                                rate_limiter=security.rate_limiter,
+                                                agent_id=agent_key,
+                                            )
+                                        )
+                                    else:
+                                        from openjarvis.tools._paths import (
+                                            file_tool_kwargs,
+                                        )
 
-                                    tool_instances.append(
-                                        tcls(**file_tool_kwargs(tname, config))
-                                    )
+                                        tool_instances.append(
+                                            tcls(**file_tool_kwargs(tname, config))
+                                        )
                                 elif isinstance(tcls, BaseTool):
                                     tool_instances.append(tcls)
                     mcp_tools, mcp_clients = _load_mcp_tools(
