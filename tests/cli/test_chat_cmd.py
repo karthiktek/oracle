@@ -65,6 +65,62 @@ class _ToolChatAgent(ToolUsingAgent):
         return AgentResult(content=result.content, tool_results=[result], turns=1)
 
 
+class _RoutingTool(BaseTool):
+    tool_id = "ask_agent"
+    response = ToolResult(tool_name="ask_agent", content="Specialist answer.")
+    calls: list[dict] = []
+
+    def __init__(
+        self,
+        engine=None,
+        *,
+        model="",
+        runtime_options=None,
+        bus=None,
+        capability_policy=None,
+        rate_limiter=None,
+        agent_id="",
+    ):
+        pass
+
+    @property
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name="ask_agent",
+            description="Delegate to a specialist.",
+            timeout_seconds=180,
+        )
+
+    def execute(self, **params) -> ToolResult:
+        type(self).calls.append(params)
+        return type(self).response
+
+
+class _RoutingChatAgent(ToolUsingAgent):
+    agent_id = "routing_chat_agent"
+    calls: list[tuple[str, AgentContext | None]] = []
+
+    def run(self, input, context: AgentContext | None = None, **kwargs):
+        type(self).calls.append((input, context))
+        return AgentResult(content="Main model response", turns=1)
+
+
+def _prepare_routing_chat(config: JarvisConfig, *, load_ask_agent: bool) -> None:
+    config.agent.default_agent = "routing_chat_agent"
+    config.agent.tools = "ask_agent" if load_ask_agent else ""
+    config.agent.context_from_memory = False
+    config.intelligence.default_model = "test-model"
+    _RoutingChatAgent.calls = []
+    _RoutingTool.calls = []
+    _RoutingTool.response = ToolResult(
+        tool_name="ask_agent",
+        content="Specialist answer.",
+    )
+    AgentRegistry.register_value("routing_chat_agent", _RoutingChatAgent)
+    if load_ask_agent:
+        ToolRegistry.register_value("ask_agent", _RoutingTool)
+
+
 class TestChatCommand:
     """Test the Click command definition and help output."""
 
@@ -484,6 +540,166 @@ class TestChatAgents:
         assert result.exit_code == 0
         assert "simple ok" in result.output
         assert "failed" not in result.output.lower()
+
+    def test_triggered_agent_answer_is_direct_and_saved_to_history(self) -> None:
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        config = JarvisConfig()
+        _prepare_routing_chat(config, load_ask_agent=True)
+
+        with (
+            patch("openjarvis.cli.chat_cmd.load_config", return_value=config),
+            patch("openjarvis.engine.get_engine", return_value=("mock", engine)),
+            patch("openjarvis.intelligence.register_builtin_models"),
+            patch("openjarvis.security.setup_security") as setup_security,
+            patch(
+                "openjarvis.oracle.router.choose_agent",
+                side_effect=["coding", None],
+            ) as choose_agent,
+            patch(
+                "openjarvis.cli._model_switch.tty_wants_model_picker",
+                return_value=False,
+            ),
+            patch(
+                "openjarvis.cli._runtime_panel.tty_wants_runtime_panel",
+                return_value=False,
+            ),
+        ):
+            setup_security.return_value.engine = engine
+            setup_security.return_value.capability_policy = None
+            setup_security.return_value.rate_limiter = None
+            result = CliRunner().invoke(
+                chat,
+                ["--model", "test-model"],
+                input="Show me my git status.\nFollow up\n/quit\n",
+            )
+
+        assert result.exit_code == 0
+        assert "Coding agent" in result.output
+        assert "Specialist answer." in result.output
+        assert _RoutingTool.calls == [
+            {"agent": "coding", "task": "Show me my git status."}
+        ]
+        assert len(_RoutingChatAgent.calls) == 1
+        context = _RoutingChatAgent.calls[0][1]
+        assert context is not None
+        assert "Specialist answer." in [
+            message.content for message in context.conversation.messages
+        ]
+        engine.generate.assert_not_called()
+        assert choose_agent.call_count == 2
+
+    def test_triggered_agent_failure_is_shown_without_model_rewrite(self) -> None:
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        config = JarvisConfig()
+        _prepare_routing_chat(config, load_ask_agent=True)
+        _RoutingTool.response = ToolResult(
+            tool_name="ask_agent",
+            content="Capability denied by policy.",
+            success=False,
+        )
+
+        with (
+            patch("openjarvis.cli.chat_cmd.load_config", return_value=config),
+            patch("openjarvis.engine.get_engine", return_value=("mock", engine)),
+            patch("openjarvis.intelligence.register_builtin_models"),
+            patch("openjarvis.security.setup_security") as setup_security,
+            patch("openjarvis.oracle.router.choose_agent", return_value="coding"),
+            patch(
+                "openjarvis.cli._model_switch.tty_wants_model_picker",
+                return_value=False,
+            ),
+            patch(
+                "openjarvis.cli._runtime_panel.tty_wants_runtime_panel",
+                return_value=False,
+            ),
+        ):
+            setup_security.return_value.engine = engine
+            setup_security.return_value.capability_policy = None
+            setup_security.return_value.rate_limiter = None
+            result = CliRunner().invoke(
+                chat,
+                ["--model", "test-model"],
+                input="Review my uncommitted changes.\n/quit\n",
+            )
+
+        assert result.exit_code == 0
+        assert "Coding agent failed" in result.output
+        assert "Capability denied by policy." in result.output
+        assert "Main model response" not in result.output
+        assert _RoutingChatAgent.calls == []
+        engine.generate.assert_not_called()
+
+    def test_voice_routing_speaks_answer_without_agent_label(self) -> None:
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        config = JarvisConfig()
+        _prepare_routing_chat(config, load_ask_agent=True)
+
+        with (
+            patch("openjarvis.cli.chat_cmd.load_config", return_value=config),
+            patch("openjarvis.engine.get_engine", return_value=("mock", engine)),
+            patch("openjarvis.intelligence.register_builtin_models"),
+            patch("openjarvis.security.setup_security") as setup_security,
+            patch("openjarvis.oracle.router.choose_agent", return_value="coding"),
+            patch(
+                "openjarvis.cli.chat_cmd.read_voice_input",
+                side_effect=["git status", VOICE_EXIT],
+            ),
+            patch("openjarvis.cli.chat_cmd.speak") as speak,
+            patch(
+                "openjarvis.cli._model_switch.tty_wants_model_picker",
+                return_value=False,
+            ),
+            patch(
+                "openjarvis.cli._runtime_panel.tty_wants_runtime_panel",
+                return_value=False,
+            ),
+        ):
+            setup_security.return_value.engine = engine
+            setup_security.return_value.capability_policy = None
+            setup_security.return_value.rate_limiter = None
+            result = CliRunner().invoke(
+                chat,
+                ["--voice", "--model", "test-model"],
+            )
+
+        assert result.exit_code == 0
+        assert "Coding agent" in result.output
+        speak.assert_called_once()
+        assert speak.call_args.args[0] == "Specialist answer."
+
+    def test_chat_without_loaded_ask_agent_skips_routing(self) -> None:
+        engine = MagicMock()
+        engine.engine_id = "mock"
+        config = JarvisConfig()
+        _prepare_routing_chat(config, load_ask_agent=False)
+
+        with (
+            patch("openjarvis.cli.chat_cmd.load_config", return_value=config),
+            patch("openjarvis.engine.get_engine", return_value=("mock", engine)),
+            patch("openjarvis.intelligence.register_builtin_models"),
+            patch("openjarvis.oracle.router.choose_agent") as choose_agent,
+            patch(
+                "openjarvis.cli._model_switch.tty_wants_model_picker",
+                return_value=False,
+            ),
+            patch(
+                "openjarvis.cli._runtime_panel.tty_wants_runtime_panel",
+                return_value=False,
+            ),
+        ):
+            result = CliRunner().invoke(
+                chat,
+                ["--model", "test-model"],
+                input="Check my git status.\n/quit\n",
+            )
+
+        assert result.exit_code == 0
+        assert "Main model response" in result.output
+        assert len(_RoutingChatAgent.calls) == 1
+        choose_agent.assert_not_called()
 
     def test_agent_receives_prior_turn_history(self) -> None:
         """Multi-turn chat must pass prior turns to agent.run() via AgentContext."""

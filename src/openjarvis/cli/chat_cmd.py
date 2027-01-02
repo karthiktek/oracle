@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from typing import List, Optional
@@ -16,7 +17,7 @@ from openjarvis.cli._tool_names import resolve_tool_names
 from openjarvis.cli._voice_chat import VOICE_EXIT, VoiceSession, read_voice_input, speak
 from openjarvis.core.config import load_config
 from openjarvis.core.events import EventBus
-from openjarvis.core.types import Message, Role
+from openjarvis.core.types import Message, Role, ToolCall
 from openjarvis.memory import publish_completed_exchange
 
 logger = logging.getLogger(__name__)
@@ -555,6 +556,7 @@ def chat(
 
         # Generate response even when optional memory context is unavailable.
         try:
+            route_label = None
             if agent is not None:
                 from openjarvis.agents._stubs import AgentContext
 
@@ -564,10 +566,34 @@ def chat(
                 for msg in history[:-1]:
                     if msg.role != Role.SYSTEM:
                         agent_context.conversation.add(msg)
-                response = agent.run(user_input, context=agent_context)
-                content = (
-                    response.content if hasattr(response, "content") else str(response)
-                )
+                tool_executor = getattr(agent, "_executor", None)
+                loaded_tools = getattr(tool_executor, "_tools", {})
+                routed_agent = None
+                if isinstance(loaded_tools, dict) and "ask_agent" in loaded_tools:
+                    from openjarvis.oracle.router import choose_agent
+
+                    routed_agent = choose_agent(user_input)
+                if routed_agent is not None:
+                    tool_result = tool_executor.execute(
+                        ToolCall(
+                            id=f"oracle-route-{len(history)}",
+                            name="ask_agent",
+                            arguments=json.dumps(
+                                {"agent": routed_agent, "task": user_input}
+                            ),
+                        )
+                    )
+                    content = tool_result.content
+                    route_label = f"{routed_agent.replace('_', ' ').title()} agent"
+                    if not tool_result.success:
+                        route_label += " failed"
+                else:
+                    response = agent.run(user_input, context=agent_context)
+                    content = (
+                        response.content
+                        if hasattr(response, "content")
+                        else str(response)
+                    )
             else:
                 result = engine.generate(
                     generation_history,
@@ -582,6 +608,8 @@ def chat(
 
             history.append(Message(role=Role.ASSISTANT, content=content))
             console.print()
+            if route_label is not None:
+                console.print(f"[dim cyan]{_safe_rich_label(route_label)}[/dim cyan]")
             console.print(Markdown(content))
             console.print()
             if voice_mode:

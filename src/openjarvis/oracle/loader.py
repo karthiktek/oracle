@@ -14,7 +14,7 @@ FORBIDDEN_TOOLS = frozenset(
 )
 _AGENTS_DIR = Path(__file__).with_name("agents")
 _REQUIRED_FIELDS = frozenset(
-    {"name", "description", "system_prompt", "tools", "max_turns"}
+    {"name", "description", "system_prompt", "tools", "max_turns", "triggers"}
 )
 
 
@@ -24,6 +24,7 @@ class OracleAgentDefinition:
     description: str
     system_prompt: str
     tools: tuple[str, ...]
+    triggers: tuple[str, ...]
     max_turns: int
 
 
@@ -49,6 +50,7 @@ def _parse_agent(path: Path) -> OracleAgentDefinition:
     description = document["description"]
     system_prompt = document["system_prompt"]
     tools = document["tools"]
+    triggers = document["triggers"]
     max_turns = document["max_turns"]
 
     if not isinstance(name, str) or not name or name != path.stem:
@@ -76,6 +78,25 @@ def _parse_agent(path: Path) -> OracleAgentDefinition:
         raise ValueError(
             f"Oracle agent {name!r} tools must be a non-empty list of unique names."
         )
+    if (
+        not isinstance(triggers, list)
+        or not triggers
+        or any(
+            not isinstance(trigger, str)
+            or not trigger
+            or trigger != trigger.strip()
+            or trigger != trigger.lower()
+            for trigger in triggers
+        )
+    ):
+        raise ValueError(
+            f"Oracle agent {name!r} triggers must be a non-empty list of "
+            "lowercase phrases."
+        )
+    if len({trigger.casefold() for trigger in triggers}) != len(triggers):
+        raise ValueError(
+            f"Oracle agent {name!r} triggers must contain unique phrases."
+        )
 
     forbidden = FORBIDDEN_TOOLS.intersection(tools)
     if forbidden:
@@ -102,6 +123,7 @@ def _parse_agent(path: Path) -> OracleAgentDefinition:
         description=description,
         system_prompt=system_prompt,
         tools=tuple(tools),
+        triggers=tuple(triggers),
         max_turns=max_turns,
     )
 

@@ -143,6 +143,7 @@ def test_loader_rejects_forbidden_tools(tmp_path: Path, forbidden_tool: str):
                 'system_prompt = "Use {project_root}."',
                 f'tools = ["{forbidden_tool}"]',
                 "max_turns = 1",
+                'triggers = ["unsafe"]',
             ]
         ),
         encoding="utf-8",

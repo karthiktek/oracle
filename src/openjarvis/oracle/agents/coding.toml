@@ -9,3 +9,15 @@ Choose the right Git tool:
 Reply in plain text, and say clearly if a tool or task failed."""
 tools = ["file_read", "git_status", "git_log", "git_diff"]
 max_turns = 5
+triggers = [
+    "coding agent",
+    "git",
+    "commit",
+    "commits",
+    "unsaved",
+    "changed files",
+    "uncommitted",
+    "your code",
+    "your source code",
+    "your project",
+]
