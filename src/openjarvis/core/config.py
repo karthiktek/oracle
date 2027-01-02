@@ -2203,7 +2203,7 @@ def generate_minimal_toml(
     return f"""\
 # OpenJarvis configuration
 # Hardware: {hw.cpu_brand} ({hw.cpu_count} cores, {hw.ram_gb} GB RAM){gpu_comment}
-# Full reference config: jarvis init --full
+# Full reference config: oracle init --full
 
 [engine]
 default = "{engine}"

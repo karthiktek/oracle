@@ -35,7 +35,7 @@ def channels_status() -> None:
         table.add_row(
             "iMessage",
             "[dim]stopped[/dim]",
-            "jarvis channels imessage-start <contact>",
+            "oracle channels imessage-start <contact>",
         )
 
     console.print(table)

@@ -1,4 +1,4 @@
-"""``jarvis bench`` — run inference benchmarks."""
+"""``oracle bench`` — run inference benchmarks."""
 
 from __future__ import annotations
 
@@ -24,12 +24,11 @@ from openjarvis.engine import get_engine
 logger = logging.getLogger(__name__)
 
 _BANNER = r"""
-  ___                       _                  _
- / _ \ _ __   ___ _ __     | | __ _ _ ____   _(_)___
-| | | | '_ \ / _ \ '_ \ _  | |/ _` | '__\ \ / / / __|
-| |_| | |_) |  __/ | | | |_| | (_| | |   \ V /| \__ \
- \___/| .__/ \___|_| |_|\___/ \__,_|_|    \_/ |_|___/
-      |_|
+   ___                  _
+  / _ \ _ __ __ _  ___| | ___
+ | | | | '__/ _` |/ __| |/ _ \
+ | |_| | | | (_| | (__| |  __/
+  \___/|_|  \__,_|\___|_|\___|
 """
 
 

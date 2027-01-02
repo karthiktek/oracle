@@ -19,7 +19,7 @@ def ask_analytics_consent(host: str | None = None) -> bool:
         "environment metadata, and a random installation ID.\n"
         "Recipient: the OpenJarvis team's PostHog analytics endpoint.\n"
         "Privacy details: https://open-jarvis.github.io/OpenJarvis/telemetry/\n"
-        "You can disable sharing later: jarvis config set analytics.enabled false\n"
+        "You can disable sharing later: oracle config set analytics.enabled false\n"
         "(then restart the server and reload the app).\n"
         "Declining does not change OpenJarvis functionality.",
         err=True,

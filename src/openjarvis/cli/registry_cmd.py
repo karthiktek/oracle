@@ -110,7 +110,7 @@ def show(registry_name: str, verbose: bool) -> None:
         if registry_cls is None:
             console.print(f"[red]Unknown registry: {registry_name}[/red]")
             console.print(
-                "[dim]Run 'jarvis registry list' to see available registries.[/dim]"
+                "[dim]Run 'oracle registry list' to see available registries.[/dim]"
             )
             return
 

@@ -13,6 +13,13 @@ from click.testing import CliRunner
 from openjarvis.cli import daemon_cmd
 
 
+@pytest.mark.parametrize(
+    "entry_point", ["jarvis", "jarvis.exe", "oracle", "oracle.exe"]
+)
+def test_cli_entry_points_are_recognized_as_server_commands(entry_point):
+    assert daemon_cmd._is_server_command([f"/venv/bin/{entry_point}", "serve"])
+
+
 @pytest.fixture
 def linux_process(tmp_path, monkeypatch):
     """Provide deterministic procfs data while using real registration files."""

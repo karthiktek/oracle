@@ -83,9 +83,9 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             f"     ollama pull {pull_model}\n"
             "\n"
             "  3. Try it out:\n"
-            '     jarvis ask "Hello"\n'
+            '     oracle ask "Hello"\n'
             "\n"
-            "  Run `jarvis doctor` to verify your setup."
+            "  Run `oracle doctor` to verify your setup."
         ),
         "vllm": (
             "Next steps:\n"
@@ -94,10 +94,10 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     pip install vllm\n"
             "     vllm serve Qwen/Qwen3-4B\n"
             "\n"
-            "  2. In your OpenJarvis environment, try it out:\n"
-            '     jarvis ask "Hello"\n'
+            "  2. In your Oracle environment, try it out:\n"
+            '     oracle ask "Hello"\n'
             "\n"
-            "  Run `jarvis doctor` to verify your setup."
+            "  Run `oracle doctor` to verify your setup."
         ),
         "llamacpp": (
             "Next steps:\n"
@@ -107,9 +107,9 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     llama-server -m path/to/model.gguf\n"
             "\n"
             "  2. Try it out:\n"
-            '     jarvis ask "Hello"\n'
+            '     oracle ask "Hello"\n'
             "\n"
-            "  Run `jarvis doctor` to verify your setup."
+            "  Run `oracle doctor` to verify your setup."
         ),
         "sglang": (
             "Next steps:\n"
@@ -119,9 +119,9 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     python -m sglang.launch_server --model-path Qwen/Qwen3-8B\n"
             "\n"
             "  2. Try it out:\n"
-            '     jarvis ask "Hello"\n'
+            '     oracle ask "Hello"\n'
             "\n"
-            "  Run `jarvis doctor` to verify your setup."
+            "  Run `oracle doctor` to verify your setup."
         ),
         "mlx": (
             "Next steps:\n"
@@ -131,9 +131,9 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     mlx_lm.server --model mlx-community/Qwen2.5-7B-4bit\n"
             "\n"
             "  2. Try it out:\n"
-            '     jarvis ask "Hello"\n'
+            '     oracle ask "Hello"\n'
             "\n"
-            "  Run `jarvis doctor` to verify your setup."
+            "  Run `oracle doctor` to verify your setup."
         ),
         "lmstudio": (
             "Next steps:\n"
@@ -144,9 +144,9 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "  2. Load a model and start the local server (port 1234)\n"
             "\n"
             "  3. Try it out:\n"
-            '     jarvis ask "Hello"\n'
+            '     oracle ask "Hello"\n'
             "\n"
-            "  Run `jarvis doctor` to verify your setup."
+            "  Run `oracle doctor` to verify your setup."
         ),
         "exo": (
             "Next steps:\n\n"
@@ -154,8 +154,8 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     pip install exo\n"
             "     exo\n\n"
             "  2. Try it out:\n"
-            '     jarvis ask "Hello"\n\n'
-            "  Run `jarvis doctor` to verify your setup."
+            '     oracle ask "Hello"\n\n'
+            "  Run `oracle doctor` to verify your setup."
         ),
         "nexa": (
             "Next steps:\n\n"
@@ -163,8 +163,8 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     pip install nexaai\n"
             "     nexa server\n\n"
             "  2. Try it out:\n"
-            '     jarvis ask "Hello"\n\n'
-            "  Run `jarvis doctor` to verify your setup."
+            '     oracle ask "Hello"\n\n'
+            "  Run `oracle doctor` to verify your setup."
         ),
         "lemonade": (
             "Next steps:\n\n"
@@ -172,8 +172,8 @@ def _next_steps_text(engine: str, model: str = "") -> str:
             "     https://lemonade-server.ai/\n\n"
             "  2. Start the Lemonade server\n\n"
             "  3. Try it out:\n"
-            '     jarvis ask "Hello"\n\n'
-            "  Run `jarvis doctor` to verify your setup."
+            '     oracle ask "Hello"\n\n'
+            "  Run `oracle doctor` to verify your setup."
         ),
     }
     return steps.get(engine, steps["ollama"])
@@ -193,7 +193,7 @@ def _quick_privacy_check(console: Console) -> None:
             elif r.status == "fail":
                 console.print(f"  [red]\u2717[/red] {r.message}")
     console.print()
-    console.print("  Run [cyan]jarvis scan[/cyan] for a full environment audit.")
+    console.print("  Run [cyan]oracle scan[/cyan] for a full environment audit.")
 
 
 def _do_download(engine: str, model: str, spec, console: Console) -> None:
@@ -294,7 +294,7 @@ def _do_download(engine: str, model: str, spec, console: Console) -> None:
     is_flag=True,
     default=False,
     hidden=True,
-    help="Run init non-interactively; called by the bare-jarvis first-run guard.",
+    help="Run init non-interactively; called by the bare Oracle first-run guard.",
 )
 @click.pass_context
 def init(
@@ -331,7 +331,7 @@ def init(
         if preset:
             console.print(
                 "Switching presets replaces the existing config. Re-run with "
-                f"[bold]jarvis init --preset {preset} --force[/bold] to confirm."
+                f"[bold]oracle init --preset {preset} --force[/bold] to confirm."
             )
         else:
             console.print("Use [bold]--force[/bold] to overwrite.")
@@ -360,7 +360,7 @@ def init(
         )
         console.print(
             "\n  Edit the config to customize, then run "
-            "[bold]jarvis doctor[/bold] to verify."
+            "[bold]oracle doctor[/bold] to verify."
         )
         return
 
@@ -510,8 +510,8 @@ sources = ["hackernews", "news_rss"]
         toml_content = target.read_text(encoding="utf-8")
         console.print(
             "[green]Morning Digest config added.[/green] "
-            "Run [bold]jarvis connect gdrive[/bold] to connect "
-            "Google services, then [bold]jarvis digest --fresh[/bold]."
+            "Run [bold]oracle connect gdrive[/bold] to connect "
+            "Google services, then [bold]oracle digest --fresh[/bold]."
         )
 
     console.print("[green]Config written successfully.[/green]")
@@ -567,7 +567,7 @@ sources = ["hackernews", "news_rss"]
             else:
                 console.print(
                     f"\n  Skipped. Download later with:\n"
-                    f"    [bold]jarvis model pull {model}[/bold]"
+                    f"    [bold]oracle model pull {model}[/bold]"
                 )
 
     if not skip_scan:

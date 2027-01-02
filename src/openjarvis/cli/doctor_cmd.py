@@ -61,7 +61,7 @@ def _check_config_exists() -> CheckResult:
         "Config file",
         "warn",
         f"Not found at {DEFAULT_CONFIG_PATH}",
-        details="Run `jarvis init` to generate a config file.",
+        details="Run `oracle init` to generate a config file.",
     )
 
 
@@ -470,7 +470,7 @@ def _results_to_dicts(checks: List[CheckResult]) -> List[Dict[str, Any]]:
     help="Also probe engines outside this device (including LAN endpoints).",
 )
 def doctor(as_json: bool, probe_remote: bool) -> None:
-    """Run diagnostic checks on your OpenJarvis installation."""
+    """Run diagnostic checks on your Oracle installation."""
     checks = _run_all_checks(probe_remote=probe_remote)
 
     if as_json:
@@ -479,7 +479,7 @@ def doctor(as_json: bool, probe_remote: bool) -> None:
 
     console = Console()
     console.print()
-    console.print("[bold]OpenJarvis Doctor[/bold]")
+    console.print("[bold]Oracle Doctor[/bold]")
     console.print()
 
     table = Table(show_header=True, header_style="bold")

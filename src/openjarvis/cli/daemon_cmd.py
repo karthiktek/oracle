@@ -85,7 +85,7 @@ def _read_pid_identity() -> dict:
 
 def _legacy_cli_args(argv: list[str]) -> list[str] | None:
     """Find CLI arguments without treating script arguments as Python options."""
-    entry_points = {"jarvis", "jarvis.exe"}
+    entry_points = {"jarvis", "jarvis.exe", "oracle", "oracle.exe"}
     if not argv:
         return None
     executable = argv[0].replace("\\", "/").rsplit("/", 1)[-1]
@@ -416,7 +416,7 @@ def clear_server_state(pid: int) -> None:
 
 @click.group()
 def daemon() -> None:
-    """Manage the OpenJarvis server daemon."""
+    """Manage the Oracle server daemon."""
 
 
 @daemon.command()
@@ -432,13 +432,13 @@ def start(
     model_name: str | None,
     agent_name: str | None,
 ) -> None:
-    """Start the OpenJarvis server as a background daemon."""
+    """Start the Oracle server as a background daemon."""
     console = Console(stderr=True)
 
     existing = _read_pid()
     if existing is not None:
         console.print(f"[yellow]Server already running (PID {existing}).[/yellow]")
-        console.print("Use 'jarvis stop' to stop it first, or 'jarvis restart'.")
+        console.print("Use 'oracle stop' to stop it first, or 'oracle restart'.")
         sys.exit(1)
 
     config = load_config()
@@ -508,7 +508,7 @@ def start(
 
     if existing is not None:
         console.print(f"[yellow]Server already running (PID {existing}).[/yellow]")
-        console.print("Use 'jarvis stop' to stop it first, or 'jarvis restart'.")
+        console.print("Use 'oracle stop' to stop it first, or 'oracle restart'.")
         sys.exit(1)
     assert proc is not None
     if registration_error is not None:
@@ -517,7 +517,7 @@ def start(
         raise click.ClickException(str(registration_error)) from registration_error
 
     console.print(
-        f"[green]OpenJarvis server starting[/green] (launch PID {proc.pid})\n"
+        f"[green]Oracle server starting[/green] (launch PID {proc.pid})\n"
         f"  Requested URL: {_server_url(bind_host, bind_port)}\n"
         f"  Log: {_LOG_FILE}"
     )
@@ -525,7 +525,7 @@ def start(
 
 @daemon.command()
 def stop() -> None:
-    """Stop the running OpenJarvis server daemon."""
+    """Stop the running Oracle server daemon."""
     console = Console(stderr=True)
     # Stop the graphical frontend too. It is a sibling process, not a child of
     # the daemon, so it otherwise outlives `stop` and keeps holding its port —
@@ -555,7 +555,7 @@ def stop() -> None:
 @daemon.command()
 @click.pass_context
 def restart(ctx: click.Context) -> None:
-    """Restart the OpenJarvis server daemon."""
+    """Restart the Oracle server daemon."""
     console = Console(stderr=True)
     pid = _read_pid()
     previous = _read_state() if pid is not None else {}
@@ -575,7 +575,7 @@ def restart(ctx: click.Context) -> None:
 
 @daemon.command()
 def status() -> None:
-    """Show status of the OpenJarvis server daemon."""
+    """Show status of the Oracle server daemon."""
     console = Console(stderr=True)
     pid = _read_pid()
     if pid is None:

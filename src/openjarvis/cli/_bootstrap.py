@@ -144,9 +144,9 @@ def write_initial_config(
     )
 
     base_toml = (
-        f"# OpenJarvis configuration\n"
+        f"# Oracle configuration\n"
         f"{hardware_line}{gpu_comment}\n"
-        f"# Full reference config: jarvis init --full\n"
+        f"# Full reference config: oracle init --full\n"
         f"\n"
         f"{provenance}\n"
         f"\n"

@@ -71,6 +71,7 @@ class TestKnowledgeSearchTool:
         result = tool.execute(query="Kubernetes migration")
         assert result.success is True
         assert "Kubernetes" in result.content
+        assert "date: 2026-01-15T10:00:00Z" in result.content
         assert result.metadata["num_results"] >= 1
 
     def test_filter_by_source(self, store):
